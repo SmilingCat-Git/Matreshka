@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Матрёшка — 16:9 ТВ-экран (Логотип и Время)</title>
-  <!-- Фирменная шрифтовая пара брендбука 2025: Oswald SemiBold + Inter (при работе офлайн используется системный Arial по брендбуку) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Oswald:wght@600&display=swap" rel="stylesheet">
+  <!-- ТВ-сборка (Samsung 2014, старый WebKit): веб-шрифты убраны — на ТВ медленная сеть и старый TLS,
+       а цифры часов — векторные частицы и от шрифта не зависят. Текст — системный Arial по брендбуку. -->
   <style>
-    *, *::before, *::after {
+  <style>
+    *, *:before, *:after {
+      -webkit-box-sizing: border-box;
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -19,29 +19,28 @@
       height: 100%;
       overflow: hidden;
       background-color: #040613;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       user-select: none;
       -webkit-user-select: none;
-      font-family: 'Inter', Arial, sans-serif;
+      font-family: Arial, sans-serif;
     }
-    /* Жёстко выдержанная сцена 16:9 — на телевизоре 16:9 (1920x1080 / 3840x2160) занимает 100% экрана без полей */
+    /* ТВ-сборка (Samsung 2014, старый WebKit): только абсолютное позиционирование —
+       понятное движкам 2011-2013, без новых CSS-функций размеров и flex-раскладки.
+       Точный contain-бокс 16:9 вписывается из JS в resize(): на ТВ 16:9 (1920x1080) занимает весь экран без полей. */
     .tv-stage {
-      position: relative;
-      width: min(100vw, calc(100vh * 16 / 9));
-      height: min(100vh, calc(100vw * 9 / 16));
-      aspect-ratio: 16 / 9;
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
       background-color: #080B1E;
-      pointer-events: none;
     }
     .tv-canvas {
       position: absolute;
-      inset: 0;
+      left: 0;
+      top: 0;
       width: 100%;
       height: 100%;
-      display: block;
     }
   </style>
 </head>
@@ -3743,9 +3742,66 @@ KKKKAP/T/vwooooA/9T+/CiiigD/1f78KKKKAP/W/vwooooA/9f+/CiiigD/0P78KKKKAP/R/vwooooA
 igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
 </script>
 
+  <!-- ТВ-сборка (Samsung 2014, старый WebKit/ES5): шимы недостающих API до запуска основного кода -->
   <script>
   (function (global) {
     'use strict';
+
+    // Типизированные массивы обязательны: без них заставка невозможна — покажем сообщение вместо чёрного экрана
+    if (!global.Float32Array || !global.Uint8Array || !global.Int32Array || !global.Uint16Array) {
+      global.__tvUnsupported = true;
+      try {
+        var warn = document.createElement('div');
+        warn.style.cssText = 'position:absolute;left:0;top:40%;width:100%;text-align:center;color:#C7D8FA;font-family:Arial,sans-serif;font-size:30px;';
+        warn.innerHTML = 'Этот телевизор не поддерживает заставку (в браузере нет typed arrays)';
+        document.body.appendChild(warn);
+      } catch (e) {}
+      return;
+    }
+
+    // ES6 Math.hypot (используется при построении цифр часов)
+    if (typeof Math.hypot !== 'function') {
+      Math.hypot = function (x, y) { return Math.sqrt(x * x + y * y); };
+    }
+
+    // ES6 TypedArray.prototype.fill
+    var taTypes = ['Uint8Array', 'Int32Array', 'Uint16Array', 'Uint32Array', 'Float32Array', 'Float64Array'];
+    for (var i = 0; i < taTypes.length; i++) {
+      var Ta = global[taTypes[i]];
+      if (Ta && !Ta.prototype.fill) {
+        Ta.prototype.fill = function (value) {
+          for (var j = 0; j < this.length; j++) this[j] = value;
+          return this;
+        };
+      }
+    }
+
+    // requestAnimationFrame: старые сборки WebKit знают только префиксную версию
+    if (!global.requestAnimationFrame) {
+      global.requestAnimationFrame = global.webkitRequestAnimationFrame ||
+        function (cb) { return global.setTimeout(function () { cb(Date.now()); }, 33); };
+    }
+
+    // Безопасный getContext: атрибуты передаём, но если движок их не понял — повторяем без них
+    global.__get2d = function (canvas, attrs) {
+      try {
+        var ctx1 = attrs ? canvas.getContext('2d', attrs) : canvas.getContext('2d');
+        if (ctx1) return ctx1;
+      } catch (e1) {}
+      try { return canvas.getContext('2d'); } catch (e2) { return null; }
+    };
+
+    // ?full=1 — вернуть «полную» плотность сцены (по умолчанию в ТВ-сборке включён lite-профиль)
+    global.__tvFull = String(global.location.search || '').indexOf('full=1') >= 0;
+  })(window);
+  </script>
+
+  <script>
+  (function (global) {
+    'use strict';
+
+    // Телевизор без typed arrays: сообщение уже показано шимом выше
+    if (global.__tvUnsupported) return;
 
     var PI = Math.PI;
     var TWO_PI = PI * 2;
@@ -3834,8 +3890,9 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
     // Число частиц в центре при множителе плотности ×1 (те же значения, что были у исходного логотипа)
     var BASE_DIGIT_PTS = 793;
     var BASE_COLON_HALF_PTS = 180;
-    var CENTER_DENSITY = 1.8;
-    var BG_COUNT = 1150;
+    // ТВ-сборка: lite-профиль по умолчанию (слабый ТВ-CPU не тянет полную плотность), ?full=1 возвращает полную
+    var CENTER_DENSITY = global.__tvFull ? 1.8 : 1.1;
+    var BG_COUNT = global.__tvFull ? 1150 : 500;
 
     // 6 подвесных ёлочных 3D-игрушек от самого верха (y = 0)
     var ORNAMENT_SPECS = [
@@ -3846,8 +3903,10 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
       { xFrac: 0.835, stringFrac: 0.120, sizeMul: 0.180, type: 3, phase: 5.0, spin:  0.45 },
       { xFrac: 0.922, stringFrac: 0.245, sizeMul: 0.195, type: 4, phase: 0.9, spin: -0.40 }
     ];
-    var ORN_PTS = 420;
-    var DECOR_POOL_MAX = 1700;
+    // ТВ-сборка: lite уменьшает число точек на игрушку; ORN_BODY — бюджет тела после «шляпки» крепления (54 точки)
+    var ORN_PTS = global.__tvFull ? 420 : 260;
+    var ORN_BODY = ORN_PTS - 54;
+    var DECOR_POOL_MAX = global.__tvFull ? 1700 : 800;
 
     // 4 точки тихого 3D-салюта в боковых нижних зонах
     var BURST_SPECS = [
@@ -3875,7 +3934,7 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
     // -------------------------------------------------------------------------
     var BRAND_NAME = 'МАТРЁШКА';
     var LOGO_MAX_COLORS = 14;      // Сколько основных цветов картинки добавляется к палитре экрана
-    var LOGO_WORK_SIZE = 1024;     // Рабочее разрешение картинки при обработке
+    var LOGO_WORK_SIZE = global.__tvFull ? 1024 : 768; // Рабочее разрешение картинки при обработке (lite — быстрее старт)
     var LOGO_BASE_WEIGHT = 0.15;   // Плотность точек в ровных заливках
     var LOGO_EDGE_WEIGHT = 1.30;   // Добавка к плотности на контурах и мелких деталях
     var LOGO_EDGE_GAIN = 48;       // Перепад цвета соседних пикселей, считающийся контуром
@@ -3915,7 +3974,7 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
       var canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
-      var cc = canvas.getContext('2d', { willReadFrequently: true });
+      var cc = global.__get2d(canvas, { willReadFrequently: true });
       if (!cc) return null;
       cc.drawImage(img, 0, 0, w, h);
       return { w: w, h: h, data: cc.getImageData(0, 0, w, h).data };
@@ -4698,8 +4757,10 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
       var b = createOrnBuilder();
       b.addCap();
       var cy = 0.94, rad = 0.74;
-      for (var i = 0; i < 248; i++) {
-        var v = 1 - 2 * ((i + 0.5) / 248);
+      // ТВ-сборка: тело игрушки масштабируется под ORN_BODY пропорционально (в полной сборке 248+118=366)
+      var bodyN = Math.max(24, Math.round(248 * ORN_BODY / 366));
+      for (var i = 0; i < bodyN; i++) {
+        var v = 1 - 2 * ((i + 0.5) / bodyN);
         var s = Math.sqrt(Math.max(0, 1 - v * v));
         var ang = (i * GOLDEN_ANGLE) % TWO_PI;
         var px = rad * s * Math.cos(ang);
@@ -4709,8 +4770,9 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
         var c = gleam ? 0 : (Math.abs(v) > 0.62 ? accentCol : (i % 3 === 0 ? deepCol : primaryCol));
         b.push(px, py, pz, c);
       }
-      for (var g = 0; g < 118; g++) {
-        var ga = (g / 118) * TWO_PI;
+      var trimN = Math.max(12, Math.round(118 * ORN_BODY / 366));
+      for (var g = 0; g < trimN; g++) {
+        var ga = (g / trimN) * TWO_PI;
         var zig = 0.18 * Math.sin(ga * 5);
         var pyZ = cy + (g % 2 === 0 ? zig : -zig * 0.45);
         var dy = (pyZ - cy) / rad;
@@ -4723,8 +4785,9 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
     function buildTeardrop(colA, colB, trimCol) {
       var b = createOrnBuilder();
       b.addCap();
-      for (var i = 0; i < 268; i++) {
-        var t = (i + 0.5) / 268;
+      var dropN = Math.max(24, Math.round(268 * ORN_BODY / 366));
+      for (var i = 0; i < dropN; i++) {
+        var t = (i + 0.5) / dropN;
         var py = 0.24 + t * 1.66;
         var prof = Math.sin(Math.pow(t, 0.72) * PI);
         var rad = 0.56 * prof;
@@ -4732,8 +4795,9 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
         var c = (t > 0.82 || t < 0.12) ? trimCol : (i % 3 === 0 ? colB : colA);
         b.push(rad * Math.cos(ang), py, rad * 0.85 * Math.sin(ang), c);
       }
-      for (var s = 0; s < 98; s++) {
-        var st = (s + 0.5) / 98;
+      var spirN = Math.max(12, Math.round(98 * ORN_BODY / 366));
+      for (var s = 0; s < spirN; s++) {
+        var st = (s + 0.5) / spirN;
         var sy = 0.30 + st * 1.48;
         var sRad = 0.58 * Math.sin(Math.pow(st, 0.72) * PI);
         var sa = st * 3.0 * TWO_PI;
@@ -4747,7 +4811,8 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
       b.addCap();
       var cy = 0.94, rOut = 0.78, rIn = 0.34, pts = 5;
       var edges = pts * 2;
-      var perEdge = 24;
+      // ТВ-сборка: плотность контура звезды тоже масштабируется под ORN_BODY (в полной сборке 24 точки на ребро)
+      var perEdge = Math.max(12, Math.round(24 * ORN_BODY / 366));
       for (var p = 0; p < edges; p++) {
         var a0 = -PI * 0.5 + (p / edges) * TWO_PI;
         var a1 = -PI * 0.5 + ((p + 1) / edges) * TWO_PI;
@@ -4761,7 +4826,8 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
           b.push(px, py, pz, k % 3 === 0 ? 0 : 6);
         }
       }
-      for (var r = 0; r < 126; r++) {
+      var rayN = Math.max(24, Math.round(126 * ORN_BODY / 366));
+      for (var r = 0; r < rayN; r++) {
         var ray = r % pts;
         var f2 = ((r * PLASTIC_A) % 1);
         var aR = -PI * 0.5 + (ray / pts) * TWO_PI;
@@ -5039,11 +5105,31 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
       };
     }
 
+    // Запасной экран для режима 24/7: если что-то падает на ТВ — показать хотя бы живые часы текстом,
+    // а через 3 секунды перезагрузить страницу (браузеры старых ТВ иногда «подвисают» за сутки)
+    function showFallbackScreen() {
+      try {
+        var box = document.getElementById('tvStage');
+        if (!box) return;
+        var clock = document.createElement('div');
+        clock.style.cssText = 'position:absolute;left:0;top:42%;width:100%;text-align:center;color:#FFFFFF;font-family:Arial,sans-serif;font-size:72px;font-weight:bold;';
+        box.appendChild(clock);
+        var update = function () {
+          var n = new Date();
+          var hh = n.getHours(), mm = n.getMinutes();
+          clock.innerHTML = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+          global.setTimeout(update, 1000);
+        };
+        update();
+        global.setTimeout(function () { global.location.reload(); }, 3000);
+      } catch (e) {}
+    }
+
     function startTVDisplay(logoSource) {
       var stage = document.getElementById('tvStage');
       var canvas = document.getElementById('tvCanvas');
       if (!stage || !canvas) return;
-      var ctx = canvas.getContext('2d', { alpha: false });
+      var ctx = global.__get2d(canvas, { alpha: false });
       if (!ctx) return;
 
       var logoReady = !!logoSource;
@@ -5205,7 +5291,7 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
         var h = Math.max(1, Math.round(height));
         backdropCanvas.width = w;
         backdropCanvas.height = h;
-        var bCtx = backdropCanvas.getContext('2d', { alpha: false });
+        var bCtx = global.__get2d(backdropCanvas, { alpha: false });
         if (!bCtx) return;
 
         var halfW = w * 0.5;
@@ -5236,13 +5322,20 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
       }
 
       function resize() {
-        var rect = stage.getBoundingClientRect();
-        var nextW = rect.width || 1280;
-        var nextH = rect.height || 720;
+        // ТВ-сборка: источник размеров — окно (браузеры ТВ дают нестандартный viewport),
+        // а жёсткий contain-бокс 16:9 вписываем в пикселях — старые движки не знают CSS-функции размеров
+        var vw = global.innerWidth || document.documentElement.clientWidth || 1280;
+        var vh = global.innerHeight || document.documentElement.clientHeight || 720;
+        if (vw < 10 || vh < 10) return;
+        var nextW = Math.round(Math.min(vw, vh * 16 / 9));
+        var nextH = Math.round(Math.min(vh, vw * 9 / 16));
         if (nextW < 10 || nextH < 10) return;
-        // На 4K/Retina ТВ ограничиваем DPR до 1.5 для безупречно плавных 60 fps 24/7
-        var maxDpr = (nextW * nextH > 1400000) ? 1.5 : 1.75;
-        var nextDpr = Math.min(global.devicePixelRatio || 1, maxDpr);
+        stage.style.left = Math.round((vw - nextW) / 2) + 'px';
+        stage.style.top = Math.round((vh - nextH) / 2) + 'px';
+        stage.style.width = nextW + 'px';
+        stage.style.height = nextH + 'px';
+        // ТВ-сборка: DPR всегда 1 — 1080p достаточно, Retina-масштаб не по зубам ТВ-CPU (?full=1 возвращает 1.5)
+        var nextDpr = global.__tvFull ? Math.min(global.devicePixelRatio || 1, 1.5) : 1;
         if (nextW === width && nextH === height && nextDpr === dpr) return;
 
         width = nextW;
@@ -5825,22 +5918,34 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
         renderBottomBar();
       }
 
+      var FRAME_MIN_MS = 33; // ТВ-сборка: потолок ~30 fps — стабильный ритм легче рваных попыток 60 fps
+      var lastRenderTs = 0;
+
       function tick(now) {
+        global.requestAnimationFrame(tick);
         if (document.hidden) {
           lastTs = 0;
-          global.requestAnimationFrame(tick);
+          lastRenderTs = 0;
           return;
         }
         if (lastTs === 0) lastTs = now;
         var rawDt = (now - lastTs) / 1000;
         lastTs = now;
-        step(rawDt);
-        render();
-        global.requestAnimationFrame(tick);
+        if (global.__tvFull || now - lastRenderTs >= FRAME_MIN_MS) {
+          lastRenderTs = now;
+          try {
+            step(rawDt);
+            render();
+          } catch (loopErr) {
+            // Самолечение 24/7: сбой кадра — запасной экран с часами и перезапуск страницы
+            showFallbackScreen();
+            throw loopErr;
+          }
+        }
       }
 
       syncSystemClock(true);
-      global.addEventListener('resize', resize, { passive: true });
+      global.addEventListener('resize', resize);
       if (typeof ResizeObserver === 'function') {
         var ro = new ResizeObserver(resize);
         ro.observe(stage);
@@ -5852,21 +5957,34 @@ igD/1v78KKKKAP/X/vwooooA/9D+/CiiigD/0f78KKKKAP/S/vwooooA/9k=
     }
 
     function boot() {
-      loadLogoImage(function (img) {
-        var source = null;
-        try {
-          source = prepareLogo(img);
-        } catch (e) {
-          source = null;
-        }
-        startTVDisplay(source);
-      }, function () {
-        startTVDisplay(null);
-      });
+      // ТВ-сборка: любой сбой на старом ТВ не должен оставлять чёрный экран
+      try {
+        loadLogoImage(function (img) {
+          var source = null;
+          try {
+            source = prepareLogo(img);
+          } catch (e) {
+            source = null;
+          }
+          try {
+            startTVDisplay(source);
+          } catch (startErr) {
+            showFallbackScreen();
+          }
+        }, function () {
+          try {
+            startTVDisplay(null);
+          } catch (startErr2) {
+            showFallbackScreen();
+          }
+        });
+      } catch (fatal) {
+        showFallbackScreen();
+      }
     }
 
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', boot, { once: true });
+      document.addEventListener('DOMContentLoaded', boot);
     } else {
       boot();
     }
